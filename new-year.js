@@ -36,24 +36,33 @@
   .ny-bulb:nth-child(3n+1){animation-delay:-.8s}.ny-bulb:nth-child(3n+2){animation-delay:-1.6s}
   @keyframes nyBlink{0%,100%{opacity:1}50%{opacity:.35}}
   /* Ёлка в пустом поле слева от логотипа, надпись — под ней. На узких экранах (<=640px) — по центру под шапкой. */
-  .ny-tree{position:absolute;left:2.2%;top:40px;width:16%;z-index:6;pointer-events:none;text-align:center;}
-  .ny-tree svg{display:block;width:100%;height:auto;max-height:150px;margin:0 auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45));}
+  .ny-tree{position:absolute;left:1.8%;top:34px;width:19%;z-index:6;pointer-events:none;text-align:center;}
+  .ny-tree svg{display:block;width:100%;height:auto;max-height:166px;margin:0 auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45));}
   .ny-star{animation:nyStar 2.8s ease-in-out infinite;transform-origin:50px 10px;transform-box:view-box;}
   @keyframes nyStar{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.78;transform:scale(1.1)}}
   .ny-greet{display:inline-block;margin-top:4px;background:linear-gradient(90deg,#b91c1c,#dc2626);color:#fff;
     font:700 11.5px/1.25 'Segoe UI',Inter,sans-serif;letter-spacing:.3px;padding:5px 10px;border-radius:12px;
     border:1px solid rgba(255,255,255,.35);box-shadow:0 4px 14px rgba(0,0,0,.4);}
-  @media (max-width:640px){
-    .ny-tree{position:static;width:100px;margin:6px auto 0;}
-    .ny-tree svg{max-height:100px;}
-    .ny-greet{font-size:11px;}
-  }
+  /* Снеговик в пустом поле справа от логотипа */
+  .ny-snowman{position:absolute;right:4.5%;top:58px;width:14.5%;z-index:6;pointer-events:none;}
+  .ny-snowman svg{display:block;width:100%;height:auto;max-height:158px;margin:0 auto;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45));}
+  .ny-spark{animation:nySpark 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center;}
+  .ny-spark:nth-of-type(2){animation-delay:-.7s}.ny-spark:nth-of-type(3){animation-delay:-1.4s}
+  @keyframes nySpark{0%,100%{opacity:.25;transform:scale(.6)}50%{opacity:1;transform:scale(1.1)}}
+  /* Компактный режим (шапка уже ~940 px): ёлка и снеговик рядом по центру под меню — не перекрывают кнопки. Класс ставит JS по ширине шапки. */
+  .ny-compact .ny-tree, .ny-compact .ny-snowman{position:static;display:inline-block;vertical-align:bottom;margin:8px 10px 0;}
+  .ny-compact .ny-tree{width:118px;}
+  .ny-compact .ny-tree svg{max-height:112px;}
+  .ny-compact .ny-snowman{width:96px;}
+  .ny-compact .ny-snowman svg{max-height:112px;}
+  .ny-compact .ny-greet{font-size:11px;}
+  @media (max-width:420px){ .ny-compact .ny-tree{width:104px;} .ny-compact .ny-snowman{width:84px;} }
   .ny-toggle{position:absolute;right:10px;bottom:8px;z-index:7;width:30px;height:30px;border-radius:50%;
     border:1px solid rgba(147,197,253,.5);background:rgba(15,23,42,.7);color:#bfdbfe;font-size:15px;line-height:1;cursor:pointer;opacity:.8;}
   .ny-toggle:hover{opacity:1;border-color:#93c5fd;}
   #ny-snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:900;}
-  html.ny-off .ny-garland, html.ny-off .ny-tree, html.ny-off #ny-snow{display:none!important;}
-  @media print{ .ny-garland,.ny-tree,.ny-toggle,#ny-snow{display:none!important;} }
+  html.ny-off .ny-garland, html.ny-off .ny-tree, html.ny-off .ny-snowman, html.ny-off #ny-snow{display:none!important;}
+  @media print{ .ny-garland,.ny-tree,.ny-snowman,.ny-toggle,#ny-snow{display:none!important;} }
   `;
   document.head.appendChild(st);
 
@@ -126,6 +135,47 @@
     </svg>
     <div class="ny-greet">С Новым ${y + (now.getMonth() === 0 ? 0 : 1)} годом!</div>`;
   header.appendChild(tree);
+
+  /* ── Снеговик: три снежных кома, красный колпак с помпоном, полосатый шарфик, морковный нос, ветки-руки ── */
+  const snowman = document.createElement('div');
+  snowman.className = 'ny-snowman';
+  snowman.innerHTML = `
+    <svg viewBox="0 0 100 150" aria-hidden="true">
+      <defs>
+        <radialGradient id="nySnow" cx=".35" cy=".3" r=".85">
+          <stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#e2ecff"/><stop offset="1" stop-color="#9db4dc"/>
+        </radialGradient>
+      </defs>
+      <ellipse cx="50" cy="141" rx="42" ry="6.5" fill="#e2e8f0" fill-opacity=".92"/>
+      <ellipse cx="50" cy="139" rx="34" ry="4.4" fill="#fff"/>
+      <path d="M31,74 L9,57 M16,62 L11,53 M16,62 L7,64" stroke="#78350f" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+      <path d="M69,74 L91,59 M84,63 L90,54 M84,63 L93,66" stroke="#78350f" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+      <circle cx="50" cy="113" r="27" fill="url(#nySnow)"/>
+      <circle cx="50" cy="73" r="20.5" fill="url(#nySnow)"/>
+      <circle cx="50" cy="42" r="16" fill="url(#nySnow)"/>
+      <circle cx="50" cy="82" r="2.3" fill="#1e293b"/><circle cx="50" cy="93" r="2.3" fill="#1e293b"/><circle cx="50" cy="104" r="2.6" fill="#1e293b"/>
+      <circle cx="44" cy="40" r="2" fill="#0f172a"/><circle cx="56" cy="40" r="2" fill="#0f172a"/>
+      <circle cx="44.6" cy="39.3" r=".6" fill="#fff"/><circle cx="56.6" cy="39.3" r=".6" fill="#fff"/>
+      <polygon points="50,43.5 66,47 50,49.2" fill="#f97316"/><polygon points="50,43.5 66,47 50,46" fill="#fb923c"/>
+      <g fill="#0f172a"><circle cx="42" cy="50.4" r="1.1"/><circle cx="45.4" cy="53" r="1.1"/><circle cx="50" cy="54" r="1.1"/><circle cx="54.6" cy="53" r="1.1"/><circle cx="58" cy="50.4" r="1.1"/></g>
+      <circle cx="40" cy="46.5" r="2.6" fill="#fb7185" fill-opacity=".45"/><circle cx="60" cy="46.5" r="2.6" fill="#fb7185" fill-opacity=".45"/>
+      <path d="M33,25 Q36,4 58,2 Q54,12 68,27 Q50,22 33,25 Z" fill="#dc2626"/>
+      <path d="M33,25 Q36,4 58,2 Q54,12 68,27 Q50,22 33,25 Z" fill="url(#nyShade)" opacity=".5"/>
+      <path d="M30,26 Q50,19 71,27 L70,33 Q50,28 31,33 Z" fill="#f8fafc"/>
+      <circle cx="59" cy="4" r="5" fill="#fff"/>
+      <path d="M33,57 Q50,67 67,57 L69,65 Q50,75 31,65 Z" fill="#dc2626"/>
+      <path d="M38,60 l2,7 M46,64 l1.4,7 M54,64 l-1.4,7 M62,60 l-2,7" stroke="#fef9c3" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M58,68 L67,68 L69,92 L61,94 Z" fill="#dc2626"/><path d="M58.6,76 L67.6,76 M59.2,84 L68.4,84" stroke="#fef9c3" stroke-width="2.2"/>
+      <g fill="#fde047"><path class="ny-spark" d="M10,26 l1.6,4.4 4.4,1.6 -4.4,1.6 -1.6,4.4 -1.6,-4.4 -4.4,-1.6 4.4,-1.6z"/>
+        <path class="ny-spark" d="M90,30 l1.3,3.5 3.5,1.3 -3.5,1.3 -1.3,3.5 -1.3,-3.5 -3.5,-1.3 3.5,-1.3z"/>
+        <path class="ny-spark" d="M88,100 l1.2,3.2 3.2,1.2 -3.2,1.2 -1.2,3.2 -1.2,-3.2 -3.2,-1.2 3.2,-1.2z"/></g>
+    </svg>`;
+  header.appendChild(snowman);
+
+  // Компактный режим по ширине шапки
+  const fit = () => header.classList.toggle('ny-compact', header.clientWidth < 940);
+  fit();
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(header); else window.addEventListener('resize', fit);
 
   /* ── Переключатель ── */
   const toggle = document.createElement('button');
