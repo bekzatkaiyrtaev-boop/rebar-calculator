@@ -108,6 +108,14 @@
     </header>
   `;
 
+  /* ── Новогоднее оформление (new-year.js): само включается 15.12–15.01, ?newyear=1 — предпросмотр ── */
+  (function(){
+    const sc = document.createElement('script');
+    sc.src = '/new-year.js';
+    sc.defer = true;
+    document.head.appendChild(sc);
+  })();
+
   /* ══════════════════════════════════════════════════════════════
      СЧЁТЧИК "СЕЙЧАС НА САЙТЕ" — временно отключён.
      Бэкенд (/api/presence) и бейдж в шапке пока убраны из показа.
