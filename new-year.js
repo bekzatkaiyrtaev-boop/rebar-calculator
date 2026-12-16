@@ -141,43 +141,85 @@
   });
   apply();
 
-  /* ── Снег: лёгкий canvas поверх страницы ── */
+  /* ── Снег: настоящие шестилучевые снежинки на лёгком canvas поверх страницы ──
+     Несколько вариантов рисуются один раз в «заготовки» (offscreen canvas), дальше только drawImage. */
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let canvas, ctx, flakes = [], raf = 0, w = 0, h = 0;
+  let canvas, ctx, flakes = [], raf = 0, w = 0, h = 0, dpr = 1, sprites = [];
+
+  // Одна снежинка: 6 лучей, на каждом по две пары веточек; вариант v меняет форму (с ромбиком в центре / с «лапками»)
+  function makeSprite(size, variant) {
+    const c = document.createElement('canvas');
+    const px = Math.ceil(size * dpr);
+    c.width = c.height = px;
+    const g = c.getContext('2d');
+    g.translate(px / 2, px / 2);
+    const R = px / 2 - 1.5 * dpr;
+    g.strokeStyle = '#fff'; g.fillStyle = '#fff';
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.lineWidth = Math.max(1, R * (variant === 1 ? 0.13 : 0.1));
+    for (let i = 0; i < 6; i++) {
+      g.save(); g.rotate(i * Math.PI / 3);
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -R); g.stroke();                  // луч
+      const br = (at, len) => {                                                    // пара веточек под 60° на расстоянии at от центра
+        g.beginPath();
+        g.moveTo(0, -R * at); g.lineTo(-R * len * 0.87, -R * at - R * len * 0.5);
+        g.moveTo(0, -R * at); g.lineTo( R * len * 0.87, -R * at - R * len * 0.5);
+        g.stroke();
+      };
+      br(0.52, 0.34); br(0.78, variant === 2 ? 0.2 : 0.26);
+      if (variant === 1) { g.beginPath(); g.arc(0, -R, R * 0.09, 0, Math.PI * 2); g.fill(); }   // «бусинка» на конце луча
+      g.restore();
+    }
+    if (variant === 2) { g.beginPath(); for (let i = 0; i < 6; i++) { const an = i * Math.PI / 3; g.lineTo(Math.sin(an) * R * 0.22, -Math.cos(an) * R * 0.22); } g.closePath(); g.stroke(); }   // шестиугольник в центре
+    return c;
+  }
+  function buildSprites() {
+    sprites = [];
+    [14, 20, 28].forEach(sz => [0, 1, 2].forEach(v => sprites.push({ img: makeSprite(sz, v), size: sz })));
+  }
   function resize() {
     if (!canvas) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
     w = window.innerWidth; h = window.innerHeight;
     canvas.width = w * dpr; canvas.height = h * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
   function startSnow() {
     if (reduce || raf || off) return;
     if (!canvas) {
       canvas = document.createElement('canvas'); canvas.id = 'ny-snow'; canvas.setAttribute('aria-hidden', 'true');
       document.body.appendChild(canvas); ctx = canvas.getContext('2d');
-      window.addEventListener('resize', resize); resize();
-      const count = Math.round(Math.min(90, Math.max(35, window.innerWidth / 18)));   // меньше на телефонах
-      for (let i = 0; i < count; i++) flakes.push({
-        x: Math.random() * w, y: Math.random() * h, r: 1 + Math.random() * 2.4,
-        v: 0.4 + Math.random() * 0.9, a: Math.random() * Math.PI * 2, s: 0.004 + Math.random() * 0.01
-      });
+      resize(); buildSprites();
+      window.addEventListener('resize', () => { resize(); buildSprites(); });
+      const count = Math.round(Math.min(46, Math.max(18, window.innerWidth / 30)));   // крупные снежинки — их нужно меньше; на телефонах ещё меньше
+      for (let i = 0; i < count; i++) {
+        const sp = sprites[Math.floor(Math.random() * sprites.length)];
+        const k = 0.75 + Math.random() * 0.7;                                   // разброс размера
+        flakes.push({
+          sp, k, x: Math.random() * w, y: Math.random() * h,
+          v: 0.35 + k * 0.45, a: Math.random() * Math.PI * 2, s: 0.004 + Math.random() * 0.01,
+          rot: Math.random() * Math.PI * 2, rv: (Math.random() - 0.5) * 0.02, op: 0.55 + Math.random() * 0.4
+        });
+      }
     }
     const tick = () => {
       if (document.hidden) { raf = requestAnimationFrame(tick); return; }
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = 'rgba(255,255,255,.85)';
-      ctx.beginPath();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
       for (const f of flakes) {
-        f.y += f.v; f.a += f.s; f.x += Math.sin(f.a) * 0.4;
-        if (f.y > h + 5) { f.y = -5; f.x = Math.random() * w; }
-        ctx.moveTo(f.x + f.r, f.y); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        f.y += f.v; f.a += f.s; f.x += Math.sin(f.a) * 0.5; f.rot += f.rv;
+        const sz = f.sp.size * f.k;
+        if (f.y > h + sz) { f.y = -sz; f.x = Math.random() * w; }
+        ctx.setTransform(dpr, 0, 0, dpr, f.x * dpr, f.y * dpr);
+        ctx.rotate(f.rot);
+        ctx.globalAlpha = f.op;
+        ctx.drawImage(f.sp.img, -sz / 2, -sz / 2, sz, sz);
       }
-      ctx.fill();
+      ctx.globalAlpha = 1;
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
   }
-  function stopSnow() { cancelAnimationFrame(raf); raf = 0; if (ctx) ctx.clearRect(0, 0, w, h); }
+  function stopSnow() { cancelAnimationFrame(raf); raf = 0; if (ctx) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); } }
   startSnow();
 })();
