@@ -2019,20 +2019,32 @@ function getU0(position, c1, c2, d) {
   return Math.min(3 * d, c1 + c2); // corner
 }
 
-/* ---------- u1* (рис. 6.20) — та же формула, что и u0(§6.4.5(3)) ---------- */
+/* ---------- u1* (рис. 6.20) — уменьшенный контрольный периметр ----------
+   Контур на расстоянии a от грани колонны (a = 2d для основного периметра):
+   прямые участки вдоль граней колонны ограничены min(1,5d; 0,5c1), остальное —
+   дуга радиуса a. Для a < 2d прямой участок масштабируется (0,75a = 1,5d при a = 2d). */
+function getU1StarAt(position, c1, c2, a) {
+  const s = 0.75 * a;
+  if (position === 'edge') return c2 + 2 * Math.min(s, 0.5 * c1) + Math.PI * a;
+  if (position === 'corner') return Math.min(s, 0.5 * c1) + Math.min(s, 0.5 * c2) + Math.PI * a / 2;
+  return null;
+}
 function getU1Star(position, c1, c2, d) {
-  return getU0(position, c1, c2, d);
+  return getU1StarAt(position, c1, c2, 2 * d);
 }
 
 /* ---------- W1 (сопротивление сдвигу от момента) ---------- */
 // internal — формула (6.41); edge — формула (6.45).
 // Для corner формула W1 не нужна (β = u1/u1*, формула 6.46).
-function getW1(position, c1, c2, d) {
+// a — расстояние контура от грани колонны (по умолчанию 2d; при a = 2d
+// выражения совпадают с (6.41)/(6.45)).
+function getW1(position, c1, c2, d, a) {
+  if (a === undefined) a = 2 * d;
   if (position === 'internal') {
-    return (c1 * c1) / 2 + c1 * c2 + 4 * c2 * d + 16 * d * d + 2 * Math.PI * d * c1;
+    return (c1 * c1) / 2 + c1 * c2 + 2 * c2 * a + 4 * a * a + Math.PI * a * c1;
   }
   if (position === 'edge') {
-    return (c2 * c2) / 4 + c1 * c2 + 4 * c1 * d + 8 * d * d + 2 * Math.PI * d * c2;
+    return (c2 * c2) / 4 + c1 * c2 + 2 * c1 * a + 2 * a * a + Math.PI * a * c2;
   }
   return null;
 }
@@ -2044,15 +2056,16 @@ function getW1(position, c1, c2, d) {
    towardInterior — эксцентриситет направлен внутрь плиты (обычный случай) */
 function getBeta(params) {
   const { position, c1, c2, d, u1, ex, ey, towardInterior } = params;
+  const a = params.a !== undefined ? params.a : 2 * d; // расстояние контрольного периметра от грани колонны
 
   // Эксцентриситет "перпендикулярно краю" (e_perp) и "параллельно краю" (e_par)
   // Для внутренней колонны такого разделения нет — считаем биаксиально.
   if (position === 'internal') {
-    const { u: u1calc } = perimeterAndArea('internal', c1, c2, 2 * d);
-    const W1 = getW1('internal', c1, c2, d);
+    const { u: u1calc } = perimeterAndArea('internal', c1, c2, a);
+    const W1 = getW1('internal', c1, c2, d, a);
     if (ex !== 0 && ey !== 0) {
       // (6.43) — общая приближённая формула при эксцентриситете по двум осям
-      const by = c2 + 4 * d, bz = c1 + 4 * d; // приближённые размеры контрольного периметра
+      const by = c2 + 2 * a, bz = c1 + 2 * a; // приближённые размеры контрольного периметра
       const beta = 1 + 1.8 * Math.sqrt(Math.pow(ey / bz, 2) + Math.pow(ex / by, 2));
       return { beta, formula: '6.43', W1 };
     }
@@ -2063,18 +2076,15 @@ function getBeta(params) {
     return { beta, formula: '6.39', W1 };
   }
 
-  // Если момент фактически отсутствует, нет причин перераспределять
-  // сдвиг по уменьшенному периметру u1* — это чисто геометрический
-  // приём для случая передачи момента, а не свойство самой опоры.
-  if (ex === 0 && ey === 0) {
-    return { beta: 1.0, formula: '1,0 (M=0)' };
-  }
-
-  const u1star = getU1Star(position, c1, c2, d);
+  // Для крайней и угловой колонны β = u1/u1* даже при M = 0 (§6.4.3(4)-(5)):
+  // реакция приложена не в центре тяжести контрольного периметра. Раньше при
+  // M = 0 принималось β = 1,0, и значение скачком менялось при сколь угодно
+  // малом моменте.
+  const u1star = getU1StarAt(position, c1, c2, a);
 
   if (!towardInterior) {
     // эксцентриситет наружу — используем общую формулу (6.39), как для внутренней колонны
-    const W1 = getW1('internal', c1, c2, d);
+    const W1 = getW1('internal', c1, c2, d, a);
     const kTab = getK(c1 / c2).k;
     const e = Math.max(Math.abs(ex), Math.abs(ey));
     const beta = 1 + kTab * (e * u1) / W1;
@@ -2088,8 +2098,8 @@ function getBeta(params) {
   }
 
   // edge, эксцентриситет внутрь: (6.44)
-  const ePar = ey; // эксцентриситет параллельно краю (вдоль c2)
-  const W1 = getW1('edge', c1, c2, d);
+  const ePar = Math.abs(ey); // эксцентриситет параллельно краю (вдоль c2); берём по модулю — он всегда увеличивает β
+  const W1 = getW1('edge', c1, c2, d, a);
   const kTab = getK(c1 / (2 * c2)).k;
   const beta = u1 / u1star + kTab * (u1 / W1) * ePar;
   return { beta, formula: '6.44', W1, u1star };
@@ -2123,7 +2133,7 @@ function getRhoMin(fck, fyk) {
 /* ---------- vRd,max — по грани колонны (§6.4.5(3)/6.53) ---------- */
 function getVRdMax(fck) {
   const v = 0.6 * (1 - fck / 250);
-  const fcd = fck / 1.5; // αcc = 1
+  const fcd = 0.85 * fck / 1.5; // αcc = 0,85 — Национальное приложение к СП РК EN 1992-1-1, п. 3.1.6(1)
   return 0.5 * v * fcd;
 }
 
@@ -2411,41 +2421,63 @@ function calculatePunching(input) {
   const u1IsOverridden = Number.isFinite(u1Override) && u1Override > 0;
   const u1 = u1IsOverridden ? u1Override : u1Calc;
 
-  let betaRes;
-  if (betaMethod === 'figure') {
-    // Приближённые значения по рисунку 6.21N — только для случаев, когда
-    // устойчивость не зависит от рамного взаимодействия плита-колонна и
-    // соседние пролёты отличаются по длине не более чем на 25% (§6.4.3(6))
-    const figureBeta = position === 'internal' ? 1.15 : position === 'edge' ? 1.4 : 1.5;
-    betaRes = { beta: figureBeta, formula: 'рис. 6.21N (приближённо)' };
-  } else if (betaMethod === 'manual') {
-    betaRes = { beta: manualBeta, formula: 'задано вручную' };
-  } else {
-    betaRes = getBeta({ position, c1, c2, d, u1, ex: ex * 1000, ey: ey * 1000, towardInterior });
+  // β для контрольного периметра на расстоянии a от грани колонны.
+  // По (6.51) момент делится на V_Ed,red = N − ΔV_Ed (а не на полную N), поэтому
+  // эксцентриситеты для формулы β пересчитываются: e = M / V_Ed,red.
+  // Для a = 2d и u1 = u1Calc это основной периметр.
+  function betaAt(a, uA, netNa) {
+    if (betaMethod === 'figure') {
+      // Приближённые значения по рисунку 6.21N — только для случаев, когда
+      // устойчивость не зависит от рамного взаимодействия плита-колонна и
+      // соседние пролёты отличаются по длине не более чем на 25% (§6.4.3(6))
+      const figureBeta = position === 'internal' ? 1.15 : position === 'edge' ? 1.4 : 1.5;
+      return { beta: figureBeta, formula: 'рис. 6.21N (приближённо)' };
+    }
+    if (betaMethod === 'manual') {
+      return { beta: manualBeta, formula: 'задано вручную' };
+    }
     // ex,ey переведены в мм, т.к. c1,c2,d в мм — согласовать единицы на входе
+    const scale = netNa > 0 ? N / netNa : 1;
+    return getBeta({ position, c1, c2, d, u1: uA, a, ex: ex * scale * 1000, ey: ey * scale * 1000, towardInterior });
   }
 
-  // Стандартная проверка — основной контрольный периметр u1 при r = 2d.
-  // §6.4.3(7) прямо запрещает применять к продавливанию правила усиления
-  // сопротивления сдвигу вблизи опоры (6.2.2(6)/6.2.3(8)) — поэтому
-  // "сканирование" от грани колонны сюда не подмешиваем: зона грани
-  // проверяется отдельно и по другому критерию (vRd,max, см. ниже).
-  // Площадь для вычета реакции грунта берётся по фактической геометрии
-  // (aCritCalc) — переопределение периметра (например, из-за отверстия)
-  // само по себе площадь не меняет, если пользователь не скорректировал
-  // геометрию отдельно.
-  const deltaVCrit = p * (aCritCalc / 1e6); // мм² → м²
-  const deltaVExceedsN = deltaVCrit > N; // грунт "разгружает" больше, чем есть нагрузки — нефизично
-  const netN = Math.max(N - deltaVCrit, 0); // N − ΔVEd не может быть отрицательным
-  const vEdCrit = (betaRes.beta * netN * 1000) / (u1 * d);
-  const critical = { r: 2 * d, u: u1, A: aCritCalc, deltaV: deltaVCrit, vEd: vEdCrit, netN, deltaVExceedsN };
+  // Проверка на периметре на расстоянии a от грани колонны.
+  // Для фундаментов (§6.4.2(2), §6.4.4(2)) проверяются все контрольные периметры
+  // внутри 2d: v_Ed = β·V_Ed,red/(u·d) ≤ v_Rd,c·2d/a (формулы 6.48–6.50).
+  // Правила §6.4.3(7) (запрет усиления по 6.2.2(6)/6.2.3(8)) этому не мешают —
+  // речь о периметрах, а не о сокращении расчётной поперечной силы.
+  function checkAt(a, uA, aA, betaFixed) {
+    const deltaV = p * (aA / 1e6); // мм² → м²
+    const exceeds = deltaV > N;     // грунт "разгружает" больше, чем есть нагрузки — нефизично
+    const netNa = Math.max(N - deltaV, 0);
+    const bRes = betaFixed || betaAt(a, uA, netNa);
+    const vEd = (bRes.beta * netNa * 1000) / (uA * d);
+    const factor = (2 * d) / a;            // (6.50): усиление сопротивления при a < 2d
+    const vRd = vRdc * factor;
+    return { r: a, u: uA, A: aA, deltaV, vEd, vRd, util: vEd / vRd, netN: netNa, deltaVExceedsN: exceeds, betaRes: bRes, factor };
+  }
 
-  // Проверка по грани колонны (u0), без вычета реакции грунта на площади колонны (мало)
-  const vEd0 = (betaRes.beta * N * 1000) / (u0 * d);
+  // Основной периметр (a = 2d), с учётом ручного переопределения u1
+  const main = checkAt(2 * d, u1, aCritCalc);
+  let critical = main;
+  if (!u1IsOverridden) {
+    // Перебор периметров a ∈ [0,2d; 2d] с шагом 0,05d, выбирается наибольшее использование
+    for (let i = 4; i < 40; i++) {
+      const a = 2 * d * i / 40;
+      const { u: uA, A: aA } = perimeterAndArea(position, c1, c2, a);
+      const res = checkAt(a, uA, aA);
+      if (res.util > critical.util) critical = res;
+    }
+  }
+  const betaRes = critical.betaRes;
+
+  // Проверка по грани колонны (u0), без вычета реакции грунта на площади колонны (мало).
+  // β для грани берём по основному периметру 2d.
+  const vEd0 = (main.betaRes.beta * N * 1000) / (u0 * d);
 
   return {
-    aspect, betaRes, vRdc, vRdMax, vmin, kSize, u0, u1, u1Calc, u1IsOverridden,
-    critical, vEd0, rhol, p, rhoMin, rhoMinOk, fctm,
+    aspect, betaRes, vRdc: critical.vRd, vRdc2d: vRdc, vRdMax, vmin, kSize, u0, u1: critical.u, u1Calc, u1IsOverridden,
+    critical, main, vEd0, rhol, p, rhoMin, rhoMinOk, fctm,
   };
 }
 
@@ -3243,7 +3275,10 @@ function initPanel(prefix, position) {
     $('resVRdMax').textContent = r.vRdMax.toFixed(3) + ' МПа';
 
     $('resU').textContent = r.critical.u.toFixed(0) + ' мм'
-      + (r.u1IsOverridden ? ` (задано вручную; по формуле: ${r.u1Calc.toFixed(0)} мм)` : ' (по формуле)');
+      + (r.u1IsOverridden ? ` (задано вручную; по формуле: ${r.u1Calc.toFixed(0)} мм)`
+        : (r.critical.r < 2 * input.d - 1e-6
+          ? ` (расчётный периметр на расстоянии a = ${(r.critical.r / input.d).toFixed(2)}d от колонны — он даёт наибольшее использование)`
+          : ' (по формуле)'));
 
     const perimeterBadgeEl = $('perimeterBadge');
     if (perimeterBadgeEl) {
@@ -3463,13 +3498,21 @@ function initPanel(prefix, position) {
     // должен опираться на него, а не на «сырой» u1Pct без учёта хомутов —
     // иначе процент по грани/периметру никогда не «спасается» арматурой.
     const u1Ok = u1Class === 'util-ok' || u1Class === 'util-neutral';
-    const overallOk = facePct <= 100 && u1Ok;
+    // Внутренняя проверка подколонника и отношение сторон колонны тоже входят в
+    // общий вердикт — иначе красная строка в списке проверок сочеталась бы с итогом
+    // «ДОСТАТОЧНА». Минимальное армирование (ρmin) по замыслу страницы — только
+    // предупреждение (условие применимости vRd,c), в вердикт не включено.
+    const innerOk = !rInner || (Math.max(
+      (rInner.vEd0 / rInner.vRdMax) * 100,
+      (rInner.critical.vEd / rInner.vRdc) * 100
+    ) <= 100);
+    const overallOk = facePct <= 100 && u1Ok && innerOk && aspect.isColumn;
     lastOverallOk = overallOk;
     // Отдельно от overallOk — проходит ли расчётная несущая способность
     // (грань + периметр u1, с учётом арматуры, но БЕЗ конструктивных
     // требований §9.4.3). util-warn означает «по прочности решено, но есть
     // конструктивное замечание» — то есть прочность в порядке.
-    lastStrengthOk = facePct <= 100 && u1Class !== 'util-bad';
+    lastStrengthOk = facePct <= 100 && u1Class !== 'util-bad' && innerOk;
     const positionLabel = position === 'internal' ? 'Внутренняя колонна' : position === 'edge' ? 'Крайняя колонна' : 'Угловая колонна';
 
     $('summaryTable').innerHTML = `
@@ -3768,10 +3811,11 @@ function initPanel(prefix, position) {
         <p class="report-formula">$$k = 1 + \\sqrt{\\frac{200}{d}} = ${r.kSize.toFixed(3)}\\text{ (не более 2,0)}$$</p>
         <p class="report-formula">$$\\rho_l = \\sqrt{\\rho_{lx} \\cdot \\rho_{ly}} = ${(r.rhol * 100).toFixed(3)}\\%$$</p>
         <p class="report-formula">$$v_{min} = 0{,}035 \\cdot k^{1{,}5} \\cdot \\sqrt{f_{ck}} = ${r.vmin.toFixed(3)}\\text{ МПа}$$</p>
-        <p class="report-formula">$$v_{Rd,c} = \\max\\left(C_{Rd,c} \\cdot k \\cdot (100 \\cdot \\rho_l \\cdot f_{ck})^{1/3};\\ v_{min}\\right) = ${r.vRdc.toFixed(3)}\\text{ МПа}$$</p>
+        <p class="report-formula">$$v_{Rd,c} = \\max\\left(C_{Rd,c} \\cdot k \\cdot (100 \\cdot \\rho_l \\cdot f_{ck})^{1/3};\\ v_{min}\\right) = ${r.vRdc2d.toFixed(3)}\\text{ МПа}$$</p>
         <p>Формула v<sub>Rd,c</sub> откалибрована по фактически заармированным сечениям — её достоверность зависит от того, выполнено ли минимальное армирование плиты (§9.2.1.1(1), формула 9.1N): ρ<sub>min</sub> = max(0,26·f<sub>ctm</sub>/f<sub>yk</sub>; 0,0013) = ${(r.rhoMin * 100).toFixed(3)} % (f<sub>ctm</sub> = ${r.fctm.toFixed(3)} МПа). ${r.rhoMinOk ? `Условие выполнено (ρ<sub>l</sub> = ${(r.rhol * 100).toFixed(3)} % ≥ ρ<sub>min</sub>).` : `<strong>Условие НЕ выполнено</strong> (ρ<sub>l</sub> = ${(r.rhol * 100).toFixed(3)} % < ρ<sub>min</sub>) — формула v<sub>Rd,c</sub> формально недостоверна, рекомендуется увеличить армирование плиты.`}</p>
 
-        <h3>6. Проверка на основном периметре u₁ с учётом реакции грунта</h3>
+        <h3>6. Проверка на контрольном периметре u₁ с учётом реакции грунта</h3>
+        ${r.critical.r < 2 * input.d - 1e-6 && !r.u1IsOverridden ? `<p>Для фундаментов проверяются контрольные периметры на расстоянии a от колонны, меньшем 2d (§6.4.4(2), формулы 6.48–6.50): сопротивление повышается в 2d/a раз, а нагрузка уменьшается на реакцию грунта в пределах периметра. Наибольшее использование получено при a = ${(r.critical.r / input.d).toFixed(2)}d = ${r.critical.r.toFixed(0)} мм (множитель сопротивления 2d/a = ${r.critical.factor.toFixed(2)}).</p>` : ''}
         <p>Часть продавливающего усилия компенсируется отпором грунта, приложенным непосредственно в пределах контрольного периметра (площадь A под подошвой внутри u₁), — эту часть можно вычесть из расчётного усилия (§6.4.3(8)).</p>
         ${r.critical.deltaVExceedsN ? `<p><strong>Внимание:</strong> разгрузка от грунта (${deltaV_tc} тс) превышает саму продольную силу N (${N_tc} тс) — это нефизично и обычно означает слишком большую площадь A относительно N (маленькая нагрузка на большую плиту). Принято N − ΔV<sub>Ed</sub> = 0 (не отрицательным), но исходные данные стоит перепроверить.</p>` : ''}
         <table>
@@ -3781,7 +3825,7 @@ function initPanel(prefix, position) {
         <div class="formula-label">Расчётное напряжение:</div>
         <p class="report-formula">$$v_{Ed} = \\frac{\\beta \\cdot (N - \\Delta V_{Ed})}{u_1 \\cdot d} = ${r.critical.vEd.toFixed(3)}\\text{ МПа}$$</p>
         <div class="formula-label">Предельное сопротивление (без поперечной арматуры):</div>
-        <p class="report-formula">$$v_{Rd,c} = ${r.vRdc.toFixed(3)}\\text{ МПа}$$</p>
+        <p class="report-formula">$$v_{Rd,c}\\cdot\\frac{2d}{a} = ${r.vRdc.toFixed(3)}\\text{ МПа}$$</p>
         <div class="formula-label">Коэффициент использования:</div>
         <p class="report-formula">$$\\eta = \\frac{v_{Ed}}{v_{Rd,c}} = ${utilU1.toFixed(2)} = ${(utilU1 * 100).toFixed(0)}\\%$$</p>
         <div class="report-verdict ${utilU1 <= 1 ? '' : 'bad'}">${utilU1 <= 1 ? '✓ Условие выполнено — поперечная арматура не требуется' : '✗ Условие не выполнено — требуется поперечная арматура (см. раздел 7)'}</div>
