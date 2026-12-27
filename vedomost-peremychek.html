@@ -657,6 +657,7 @@ tfoot.explication-total td {
       row.openingWidth = Number(next) || null;
       openingEl.textContent = row.openingWidth ?? '—';
       renderMaterials(row, materialsCell);
+      renderExplication();
       if (row.collapsed) updateSummaryView();
       saveFormState();
     });
@@ -668,6 +669,7 @@ tfoot.explication-total td {
       row.wallThickness = Number(next) || null;
       wallEl.textContent = row.wallThickness ?? '—';
       renderMaterials(row, materialsCell);
+      renderExplication();
       if (row.collapsed) updateSummaryView();
       saveFormState();
     });
@@ -944,6 +946,7 @@ tfoot.explication-total td {
   function addRow() {
     const row = createRow();
     renderRow(row);
+    renderExplication();
     saveFormState();
   }
 
